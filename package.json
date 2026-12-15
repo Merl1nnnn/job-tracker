@@ -1,0 +1,14 @@
+{
+  "name":"job-tracker","private":true,"type":"module",
+  "engines":{"node":">=24"},
+  "scripts":{
+    "dev":"vite --mode demo",
+    "build":"vite build && node build-docs.js",
+    "demo":"vite build --mode demo && node build-docs.js --demo",
+    "start":"node server/main.ts",
+    "test":"node --test tests/*.ts",
+    "check":"tsc --noEmit"
+  },
+  "dependencies":{"react":"^19.1.0","react-dom":"^19.1.0","express":"^5.1.0","pg":"^8.16.0","swagger-ui-dist":"^5.25.0"},
+  "devDependencies":{"vite":"^7.0.0","typescript":"^5.8.3","@types/node":"^24.0.0","@types/express":"^5.0.0","@types/pg":"^8.15.0","@types/react":"^19.1.0","@types/react-dom":"^19.1.0"}
+}
