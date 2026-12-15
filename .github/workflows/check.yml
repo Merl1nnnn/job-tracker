@@ -1,0 +1,29 @@
+name: Check
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install
+      - run: npm test && npm run check
+      - run: docker compose up --build -d
+      - name: Check database persistence and API
+        run: |
+          url=http://127.0.0.1:3000/api/applications
+          curl -fsS --retry 10 --retry-connrefused "$url"
+          data='{"company":"Test","role":"Dev","status":"applied","appliedOn":"2025-01-01","followUpOn":null,"url":null,"notes":null}'
+          id=$(curl -fsS -H 'X-Time-Zone: UTC' --json "$data" "$url" | jq -er .id)
+          docker compose restart app
+          curl -fsS --retry 8 --retry-connrefused --retry-all-errors "$url" | jq -e --arg id "$id" '.[0].id==$id'
+          curl -fsS -X PUT -H 'X-Time-Zone: UTC' --json "${data/applied\"/interview\"}" "$url/$id" | jq -e '.status=="interview"'
+          curl -fsS -X DELETE "$url/$id"
+          curl -fsS "$url" | jq -e 'length==0'
+          curl -fsS http://127.0.0.1:3000/docs/openapi.json | jq -e .openapi
+      - if: failure()
+        run: docker compose logs
