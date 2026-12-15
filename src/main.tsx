@@ -16,9 +16,10 @@ function date(d:string,day:string){
 function App(){
  const [day,setDay]=useState(today()),[rows,setRows]=useState<Job[]>([])
  const [state,setState]=useState('loading'),[edit,setEdit]=useState<Job|null>()
+ const [addedId,setAddedId]=useState<string>()
  const [q,search]=useState(''),[status,filter]=useState(''),[view,show]=useState('')
  const [sort,setSort]=useState<Sort>('appliedOn'),[dir,order]=useState(-1)
- function clear(){search('');filter('');show('')}
+ function clear(){search('');filter('');show('');setAddedId(undefined)}
  async function load(reset=false){
  if(reset&&!confirm('Replace all demo entries with new samples?'))return
  setState('loading')
@@ -38,8 +39,8 @@ function App(){
  refresh();window.addEventListener('focus',refresh)
  return ()=>{clearTimeout(timer);window.removeEventListener('focus',refresh)}
  },[])
- const visible=(data:Job[])=>select(data,day,view,status,q,sort,dir)
- const list=visible(rows)
+ const list=select(rows,day,view,status,q,sort,dir)
+ const addedIsHidden=addedId!==undefined&&!list.some(j=>j.id===addedId)
  function heading(k:Sort){
  return <th aria-sort={sort!==k?'none':dir===1?'ascending':'descending'}><button onClick={()=>{order(sort===k?-dir:1);setSort(k)}}>{columns[k]} {sort===k&&(dir===1?'↑':'↓')}</button></th>
  }
@@ -50,6 +51,7 @@ function App(){
  <select className="mobile" aria-label="Sort" value={sort+dir} onChange={e=>{const [key]=keys.filter(k=>e.target.value.startsWith(k));setSort(key);order(Number(e.target.value.slice(key.length)))}}>
  {keys.flatMap(k=>[1,-1].map(n=><option key={k+n} value={k+n}>{columns[k]} {n===1?'↑':'↓'}</option>))}</select>
  {(view||status||q)&&<button onClick={clear}>Clear filters</button>}<small>{list.length} shown</small></section>
+ {addedIsHidden&&<p><span role="status">Application added. Current filters hide it.</span> <button onClick={clear}>Show all</button></p>}
  {state==='loading'?<p>Loading applications…</p>:state==='error'?<p role="alert">Couldn’t load applications. <button onClick={()=>load()}>Retry</button></p>:!list.length?<p>{rows.length?'No applications match these filters.':'No applications yet.'}</p>:
  <table><thead><tr>{heading('company')}<th>Status</th>{heading('appliedOn')}{heading('followUpOn')}</tr></thead>
  <tbody>{list.map(j=><tr key={j.id} onClick={()=>setEdit(j)}>
@@ -60,7 +62,14 @@ function App(){
  {!import.meta.env.DEV&&<a href="./docs/">API docs</a>}</footer>
  {edit!==undefined&&<Editor job={edit} day={day} close={()=>setEdit(undefined)} done={j=>{
  const next=rows.filter(r=>r.id!==edit?.id)
- if(j){next.push(j);if(!visible([j]).length)clear()}
+ setAddedId(undefined)
+ if(j){
+ next.push(j)
+ if(!select([j],day,view,status,q,sort,dir).length){
+ if(edit===null)setAddedId(j.id)
+ else clear()
+ }
+ }
  setRows(next);setEdit(undefined)
  }}/>}</main>
 }
