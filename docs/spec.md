@@ -4,11 +4,11 @@ The primary user applies to multiple employers and wants to answer two questions
 
 ## Working with applications
 
-1. Open Applications. Default to all records ordered by applied date, newest first. Show total, overdue and due today counts across all records. Counts open their corresponding views.
+1. Open Applications. Default to all records ordered by applied date, newest first. Show total, overdue, due today and upcoming counts across all records. The upcoming view covers tomorrow through seven days from today. Counts open their corresponding views.
 2. Select Add application. Enter company and role. Default the applied date to today and status to Applied. Optionally add a posting URL, notes and a follow-up date. Save once. If filters hide the new entry, offer Show all.
 3. Search company or role by trimmed, case-insensitive substring. Combine search, a single status and a due view with AND. Show the visible count. Clear filters restores all rows.
 4. Sort by company, applied date or follow-up date. Repeating the column action reverses order. Missing dates always sort last. Use ID ascending for ties.
-5. Open a row to edit it. Allow any status change, including corrections. Mark a follow-up done to clear its date, or reschedule it. Confirm deletion with company and role visible. Cancel keeps the entry.
+5. Open a row to edit it. Allow any status change, including corrections. Mark a follow-up done to clear its date, or reschedule it. Set the date directly or use a shortcut for tomorrow, three days from today or seven days from today. Confirm deletion with company and role visible. Cancel keeps the entry.
 6. Only in demo mode, confirm Reset demo to replace this app’s entries with fresh samples and clear filters.
 
 ## Record rules

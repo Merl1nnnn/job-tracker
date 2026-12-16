@@ -1,4 +1,6 @@
 export const statuses=['applied','interview','offer','rejected','withdrawn'] as const
+export const followUpViews=['','overdue','today','upcoming'] as const
+export type FollowUpView=typeof followUpViews[number]
 export type Input={company:string,role:string,status:typeof statuses[number],appliedOn:string,followUpOn:string|null,url:string|null,notes:string|null}
 export type Job=Input & {id:string}
 export const closed=(s:string)=>s==='rejected'||s==='withdrawn'
@@ -31,9 +33,14 @@ export function validate(x:Input,day:string):Input{
 export function due(j:Input,day:string){
  return !j.followUpOn||j.followUpOn>day?'later':j.followUpOn===day?'today':'overdue'
 }
-export function select(rows:Job[],day:string,view:string,status:string,q:string,key:'company'|'appliedOn'|'followUpOn',dir:number){
+export function matchesFollowUp(j:Input,day:string,view:FollowUpView){
+ if(view==='')return true
+ if(view==='upcoming')return j.followUpOn!==null&&j.followUpOn>day&&j.followUpOn<=shift(day,7)
+ return due(j,day)===view
+}
+export function select(rows:Job[],day:string,view:FollowUpView,status:string,q:string,key:'company'|'appliedOn'|'followUpOn',dir:number){
  const term=q.trim().toLowerCase()
- return rows.filter(j=>(!view||due(j,day)===view)&&(!status||j.status===status)&&[j.company,j.role].some(s=>s.toLowerCase().includes(term)))
+ return rows.filter(j=>matchesFollowUp(j,day,view)&&(!status||j.status===status)&&[j.company,j.role].some(s=>s.toLowerCase().includes(term)))
  .sort((a,b)=>{
  const x=a[key],y=b[key]
  return (x&&y?dir*x.localeCompare(y):Number(!x)-Number(!y))||a.id.localeCompare(b.id)
