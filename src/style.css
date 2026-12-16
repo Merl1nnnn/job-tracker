@@ -1,42 +1,61 @@
 *{box-sizing:border-box}
-body{margin:0;color:#20211f;font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
+:root{
+ color-scheme:light dark;
+ --surface:light-dark(#fff,#181a18);
+ --field:light-dark(#fff,#212421);
+ --text:light-dark(#20211f,#eef0ec);
+ --muted:light-dark(#626660,#adb5ab);
+ --line:light-dark(#e3e5e0,#373d37);
+ --control-border:light-dark(#d5d7d2,#515a51);
+ --hover:light-dark(#f7f8f6,#232723);
+ --focus:light-dark(#305d86,#a6cdff);
+ --primary:light-dark(#20211f,#dfe8de);
+ --primary-hover:light-dark(#40413f,#c8d6c6);
+ --primary-text:light-dark(#fff,#20211f);
+ --danger:light-dark(#a43422,#ffab98);
+ --backdrop:light-dark(#20211f38,#0009);
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+body{margin:0;background:var(--surface);color:var(--text);font:14px/1.45 system-ui;font-variant-numeric:tabular-nums}
 main{max-width:1144px;margin:6vh auto;padding:0 32px}
-button,input,select,textarea{font:inherit;color:inherit;background:white;border:1px solid #d5d7d2;border-radius:5px;padding:10px;min-height:44px}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--field);border:1px solid var(--control-border);border-radius:5px;padding:10px;min-height:44px}
 button,select,tbody tr{cursor:pointer}
 button{background:none;border:none;padding:0}
 button:hover,a:hover{text-decoration:underline}
-:focus-visible{outline:2px solid #305d86;outline-offset:2px}
-.primary{color:white;background:#20211f;font-weight:550;padding:0 16px}
-.primary:hover{background:#40413f;text-decoration:none}
-header,footer,section,nav{display:flex;align-items:center;gap:12px}
-header{justify-content:space-between}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.primary{color:var(--primary-text);background:var(--primary);font-weight:550;padding:0 16px}
+.primary:hover{background:var(--primary-hover);text-decoration:none}
+header,.header-actions,footer,section,nav{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;flex-wrap:wrap}
+.header-actions{flex-wrap:wrap}
 h1{font-size:26px;font-weight:550;letter-spacing:-.8px}
 nav{gap:24px;margin-top:12px}
-nav,tr{border-bottom:1px solid #e3e5e0}
-nav button{color:#626660;border-radius:0;border-bottom:2px solid transparent}
-[aria-pressed=true]{color:#20211f;border-color:currentColor;font-weight:550}
+nav,tr{border-bottom:1px solid var(--line)}
+nav button{color:var(--muted);border-radius:0;border-bottom:2px solid transparent}
+[aria-pressed=true]{color:var(--text);border-color:currentColor;font-weight:550}
 section{margin:22px 0;flex-wrap:wrap}
 section input{width:300px}
 section small,footer a{margin-left:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
-th,small,footer,a{font-weight:400;font-size:12px;color:#626660}
+th,small,footer,a{font-weight:400;font-size:12px;color:var(--muted)}
 th:first-child{width:42%}
 td{padding:12px 0;overflow-wrap:anywhere}
 td button{font-weight:600;min-height:0;text-align:left;overflow-wrap:anywhere}
 td small{display:block;font-size:13px}
 td:last-child,th:last-child{text-align:right}
-tbody tr:hover{background:#f7f8f6}
-.overdue,[role=alert]{color:#a43422}
+tbody tr:hover{background:var(--hover)}
+.overdue,[role=alert]{color:var(--danger)}
 .today{font-weight:600}
 footer{margin:16px 0;flex-wrap:wrap}
 footer button{text-decoration:underline}
-dialog{inset:0 0 0 auto;margin:0;padding:0 24px;border:0;height:100dvh;max-height:none;width:420px;max-width:100%;color:inherit}
-dialog::backdrop{background:#20211f38}
+dialog{inset:0 0 0 auto;margin:0;padding:0 24px;border:0;height:100dvh;max-height:none;width:420px;max-width:100%;color:inherit;background:var(--surface)}
+dialog::backdrop{background:var(--backdrop)}
 body:has(dialog[open]){overflow:hidden}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 label{display:grid;gap:5px;margin:14px 0}
 label>*{min-width:0;width:100%}
-form footer{position:sticky;bottom:0;background:white;justify-content:flex-end;padding:12px 0;border-top:1px solid #ddd;font-size:14px}
+form footer{position:sticky;bottom:0;background:var(--surface);justify-content:flex-end;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
 [role=alert]{width:100%}
 .mobile{display:none}
 @media(max-width:699px){

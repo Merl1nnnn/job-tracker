@@ -5,6 +5,25 @@ import {local,api} from './repository.ts'
 import './style.css'
 
 const repo=import.meta.env.VITE_DEMO_MODE==='true'?local:api
+const themeKey='job-tracker:theme'
+const root=document.documentElement
+try{
+ const saved=localStorage.getItem(themeKey)
+ if(saved==='light'||saved==='dark')root.dataset.theme=saved
+}catch{/* The app can still follow the system theme. */}
+
+function ThemeSelect(){
+ return <select aria-label="Color theme" defaultValue={root.dataset.theme??'system'} onChange={event=>{
+ const theme=event.currentTarget.value
+ root.dataset.theme=theme
+ try{localStorage.setItem(themeKey,theme)}catch{/* Keep the theme for this page. */}
+ }}>
+ <option value="system">System theme</option>
+ <option value="light">Light theme</option>
+ <option value="dark">Dark theme</option>
+ </select>
+}
+
 const label=(s:string)=>s[0].toUpperCase()+s.slice(1)
 const options=statuses.map(s=><option key={s} value={s}>{label(s)}</option>)
 const columns={company:'Company / Role',appliedOn:'Applied',followUpOn:'Follow-up'}
@@ -44,7 +63,10 @@ function App(){
  function heading(k:Sort){
  return <th aria-sort={sort!==k?'none':dir===1?'ascending':'descending'}><button onClick={()=>{order(sort===k?-dir:1);setSort(k)}}>{columns[k]} {sort===k&&(dir===1?'↑':'↓')}</button></th>
  }
- return <main><header><h1>Applications</h1><button className="primary" disabled={state!=='ready'} onClick={()=>setEdit(null)}>+ Add application</button></header>
+ return <main><header><h1>Applications</h1><div className="header-actions">
+ <ThemeSelect/>
+ <button className="primary" disabled={state!=='ready'} onClick={()=>setEdit(null)}>+ Add application</button>
+ </div></header>
  <nav>{['','overdue','today'].map((v,i)=><button key={v} aria-pressed={view===v} onClick={()=>show(v)}>{['All','Overdue','Due today'][i]} <small>{v?rows.filter(j=>due(j,day)===v).length:rows.length}</small></button>)}</nav>
  <section><input type="search" aria-label="Search" placeholder="Search company or role" value={q} onChange={e=>search(e.target.value)}/>
  <select aria-label="Status" value={status} onChange={e=>filter(e.target.value)}><option value="">All statuses</option>{options}</select>
@@ -99,7 +121,8 @@ function Editor({job,day,close,done}:{job:Job|null,day:string,close:()=>void,don
  <label>Role<input required name="role" maxLength={120} defaultValue={job?.role}/></label>
  <label>Status<select value={status} onChange={e=>set(e.target.value as Input['status'])}>{options}</select></label>
  <label>Applied<input required type="date" name="appliedOn" max={day} defaultValue={job?.appliedOn??day}/></label>
- <label>Follow-up<input type="date" disabled={closed(status)} value={follow} onChange={e=>change(e.target.value)}/></label>
+ <label>Follow-up date<input type="date" aria-describedby="follow-up-help" disabled={closed(status)} value={follow} onChange={e=>change(e.target.value)}/></label>
+ <small id="follow-up-help">When you plan to contact the employer again.</small>
  {follow&&(closed(status)?<small>Saving will clear this reminder.</small>:<button type="button" onClick={()=>{change('');mark(true)}}>Mark done</button>)}
  <label>Posting link<input type="url" name="url" maxLength={2048} defaultValue={job?.url??''}/></label>
  <label>Notes<textarea name="notes" rows={4} maxLength={4000} defaultValue={job?.notes??''}/></label>
