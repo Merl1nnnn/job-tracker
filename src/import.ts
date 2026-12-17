@@ -2,6 +2,11 @@ import {validate,type Input,type Job} from './domain.ts'
 
 export type ImportEntry=Input & {id?:string}
 export type ImportResult={rows:Job[],added:number,skipped:number}
+export type ConfirmedImport={entries:ImportEntry[],expected:number[]}
+
+export class ImportChangedError extends Error{
+ constructor(){super('Import preview changed.')}
+}
 
 export function validateImportEntry(entry:ImportEntry,day:string):ImportEntry{
  const {id,...input}=entry
@@ -14,7 +19,7 @@ function contentKey(job:Input){
  return JSON.stringify([job.company,job.role,job.status,job.appliedOn,job.followUpOn,job.url,job.notes])
 }
 
-export function mergeImport(rows:Job[],entries:ImportEntry[]):ImportResult{
+export function planImport(rows:Job[],entries:ImportEntry[]):number[]{
  const byId=new Map(rows.map(job=>[job.id,job]))
  const available=new Map<string,number>()
  function count(job:Input,change:number){
@@ -24,24 +29,29 @@ export function mergeImport(rows:Job[],entries:ImportEntry[]):ImportResult{
  for(const job of rows)count(job,1)
 
  const seen=new Set<string>()
- const unmatched=entries.filter(entry=>{
-  if(!entry.id)return true
-  if(seen.has(entry.id))return false
-  seen.add(entry.id)
-  const existing=byId.get(entry.id)
-  if(!existing)return true
-  count(existing,-1)
-  return false
+ const unmatched:number[]=[]
+ entries.forEach((entry,index)=>{
+  if(entry.id&&seen.has(entry.id))return
+  if(entry.id)seen.add(entry.id)
+  const existing=entry.id?byId.get(entry.id):undefined
+  if(existing)count(existing,-1)
+  else unmatched.push(index)
  })
 
- const added:Job[]=[]
- for(const entry of unmatched){
+ return unmatched.filter(index=>{
+  const entry=entries[index]
   const key=contentKey(entry)
   if((available.get(key)??0)>0){
    count(entry,-1)
-  }else{
-   added.push({...entry,id:entry.id??crypto.randomUUID()})
+   return false
   }
- }
+  return true
+ })
+}
+
+export function mergeImport(rows:Job[],entries:ImportEntry[],expected?:number[]):ImportResult{
+ const indices=planImport(rows,entries)
+ if(expected&&(indices.length!==expected.length||indices.some((index,i)=>index!==expected[i])))throw new ImportChangedError()
+ const added=indices.map(index=>({...entries[index],id:entries[index].id??crypto.randomUUID()}))
  return {rows:[...rows,...added],added:added.length,skipped:entries.length-added.length}
 }

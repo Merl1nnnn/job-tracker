@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {closed,due,followUpViews,isPostingUrl,matchesFollowUp,select,shift,statuses,today,validate,type FollowUpView,type Input,type Job} from './domain.ts'
 import {applicationsCsv,CsvImportError,importCsv} from './csv.ts'
+import {ImportChangedError,planImport,type ConfirmedImport} from './import.ts'
 import {errorKey,languages,translations,type Copy,type Language} from './i18n.ts'
 import {local,api} from './repository.ts'
 import './style.css'
@@ -43,6 +44,7 @@ type Sort=keyof typeof columns
 const keys=Object.keys(columns) as Sort[]
 const viewLabels={'':'all',overdue:'overdue',today:'dueToday',upcoming:'upcoming'} as const
 type ImportFeedback={type:'done',added:number,skipped:number}|{type:'invalid',record?:number}|{type:'failed'}
+type Preview=ConfirmedImport & {fileName:string,message?:'importChanged'|'importError'}
 
 function date(d:string,day:string,language:Language){
  return new Date(d+'T12:00:00').toLocaleDateString(locale[language],{
@@ -61,6 +63,7 @@ function App(){
  const csvInput=useRef<HTMLInputElement>(null)
  const [importing,setImporting]=useState(false)
  const [feedback,setFeedback]=useState<ImportFeedback>()
+ const [preview,setPreview]=useState<Preview>()
 
  useEffect(()=>{
   root.lang=language
@@ -96,11 +99,29 @@ function App(){
   setImporting(true)
   try{
    const entries=importCsv(await file.text(),today())
-   const result=await repo.importRows(entries)
-   setRows(result.rows)
-   setFeedback({type:'done',added:result.added,skipped:result.skipped})
+   const current=await repo.list()
+   setRows(current)
+   setPreview({entries,expected:planImport(current,entries),fileName:file.name})
   }catch(error){
    setFeedback(error instanceof CsvImportError?{type:'invalid',record:error.record}:{type:'failed'})
+  }finally{setImporting(false)}
+ }
+ async function confirmImport(currentPreview:Preview){
+  setImporting(true)
+  try{
+   const {entries,expected}=currentPreview
+   const result=await repo.importRows(entries,expected)
+   setRows(result.rows)
+   setFeedback({type:'done',added:result.added,skipped:result.skipped})
+   setPreview(undefined)
+  }catch(error){
+   if(error instanceof ImportChangedError){
+    try{
+     const current=await repo.list()
+     setRows(current)
+     setPreview({...currentPreview,expected:planImport(current,currentPreview.entries),message:'importChanged'})
+    }catch{setPreview({...currentPreview,message:'importError'})}
+   }else setPreview({...currentPreview,message:'importError'})
   }finally{setImporting(false)}
  }
  function exportCsv(){
@@ -190,6 +211,8 @@ function App(){
    {repo.reset?<><span>{copy.demo}</span><button disabled={importing} onClick={()=>load(true)}>{copy.reset}</button></>:<span>{copy.database}</span>}
    {!import.meta.env.DEV&&<a href="./docs/">{copy.apiDocs}</a>}
   </footer>
+  {preview&&<ImportPreview preview={preview} day={day} language={language} busy={importing}
+   close={()=>setPreview(undefined)} confirm={()=>confirmImport(preview)}/>}
   {edit!==undefined&&<Editor job={edit} day={day} copy={copy} close={()=>setEdit(undefined)} done={j=>{
    const next=rows.filter(r=>r.id!==edit?.id)
    setAddedId(undefined)
@@ -203,6 +226,37 @@ function App(){
    setRows(next);setEdit(undefined)
   }}/>}
  </main>
+}
+
+function ImportPreview({preview,day,language,busy,close,confirm}:{preview:Preview,day:string,language:Language,busy:boolean,close:()=>void,confirm:()=>void}){
+ const dialog=useRef<HTMLDialogElement>(null)
+ useEffect(()=>{dialog.current!.showModal()},[])
+ const copy=translations[language]
+ const additions=new Set(preview.expected)
+ const decisions=[
+  {title:copy.importAdd,entries:preview.entries.filter((_,index)=>additions.has(index))},
+  {title:copy.importSkip,entries:preview.entries.filter((_,index)=>!additions.has(index))},
+ ]
+
+ return <dialog ref={dialog} className="import-preview" aria-labelledby="import-preview-title" onCancel={event=>{
+  event.preventDefault()
+  if(!busy)close()
+ }}>
+  <h2 id="import-preview-title">{copy.importPreview}</h2>
+  <p>{preview.fileName}</p>
+  {preview.message&&<p role="alert">{copy[preview.message]}</p>}
+  {decisions.map(({title,entries})=><section key={title} className="preview-group" aria-label={title}>
+   <h3>{title} ({entries.length})</h3>
+   {entries.length>0&&<ul>{entries.map((entry,index)=><li key={index}>
+    <strong>{entry.company}</strong> · {entry.role}
+    <small>{copy[entry.status]} · {date(entry.appliedOn,day,language)}</small>
+   </li>)}</ul>}
+  </section>)}
+  <footer className="preview-actions">
+   <button autoFocus disabled={busy} onClick={close}>{additions.size?copy.cancel:copy.close}</button>
+   {additions.size>0&&<button className="primary" disabled={busy} onClick={confirm}>{busy?copy.importingCsv:copy.importConfirm}</button>}
+  </footer>
+ </dialog>
 }
 
 const quickDates=[[1,'tomorrow'],[3,'inThreeDays'],[7,'inOneWeek']] as const

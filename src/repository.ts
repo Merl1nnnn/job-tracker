@@ -1,11 +1,11 @@
 import {today,shift,statuses,validate,type Input,type Job} from './domain.ts'
-import {mergeImport,validateImportEntry,type ImportEntry,type ImportResult} from './import.ts'
+import {ImportChangedError,mergeImport,validateImportEntry,type ConfirmedImport,type ImportEntry,type ImportResult} from './import.ts'
 export interface Repository{
  list():Promise<Job[]>
  create(input:Input):Promise<Job>
  replace(id:string,input:Input):Promise<Job>
  remove(id:string):Promise<void>
- importRows(entries:ImportEntry[]):Promise<ImportResult>
+ importRows(entries:ImportEntry[],expected?:number[]):Promise<ImportResult>
  reset?():Promise<Job[]>
 }
 const key='job-tracker:v1'
@@ -46,17 +46,18 @@ export const local:Repository={
  async create(input){return withStorage(()=>{const j={...validate(input,today()),id:crypto.randomUUID()};save([...read(),j]);return j})},
  async replace(id,input){return withStorage(()=>{const rows=read(),j={...validate(input,today()),id};rows[index(rows,id)]=j;save(rows);return j})},
  async remove(id){return withStorage(()=>{const rows=read();rows.splice(index(rows,id),1);save(rows)})},
- async importRows(entries){return withStorage(()=>{
+ async importRows(entries,expected){return withStorage(()=>{
   const day=today()
   const validated=entries.map(entry=>validateImportEntry(entry,day))
-  const result=mergeImport(read(),validated)
+  const result=mergeImport(read(),validated,expected)
   if(result.added)save(result.rows)
   return result
  })}
 }
-async function request(method:string,id='',data?:Input|ImportEntry[]){
+async function request(method:string,id='',data?:Input|ImportEntry[]|ConfirmedImport){
  const res=await fetch('/api/applications'+(id?'/'+id:''),{method,body:JSON.stringify(data),headers:{'Content-Type':'application/json','X-Time-Zone':Intl.DateTimeFormat().resolvedOptions().timeZone}})
+ if(id==='import'&&res.status===409)throw new ImportChangedError()
  if(!res.ok)throw Error((await res.json()).message)
  if(res.status!==204)return res.json()
 }
-export const api:Repository={list:()=>request('GET'),create:x=>request('POST','',x),replace:(id,x)=>request('PUT',id,x),remove:id=>request('DELETE',id),importRows:entries=>request('POST','import',entries)}
+export const api:Repository={list:()=>request('GET'),create:x=>request('POST','',x),replace:(id,x)=>request('PUT',id,x),remove:id=>request('DELETE',id),importRows:(entries,expected)=>request('POST','import',expected?{entries,expected}:entries)}

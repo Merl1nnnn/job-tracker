@@ -25,7 +25,10 @@ jobs:
           curl -fsS -X DELETE "$url/$id"
           curl -fsS "$url" | jq -e 'length==0'
           payload=$(jq -cn --argjson row "$data" --arg id "$id" '[$row + {id: $id}]')
-          curl -fsS -H 'X-Time-Zone: UTC' --json "$payload" "$url/import" | jq -e --arg id "$id" '.added==1 and .skipped==0 and .rows[0].id==$id'
+          confirmed=$(jq -cn --argjson entries "$payload" '{entries: $entries, expected: [0]}')
+          curl -fsS -H 'X-Time-Zone: UTC' --json "$confirmed" "$url/import" | jq -e --arg id "$id" '.added==1 and .skipped==0 and .rows[0].id==$id'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'X-Time-Zone: UTC' --json "$confirmed" "$url/import")
+          test "$status" = 409
           curl -fsS -H 'X-Time-Zone: UTC' --json "$payload" "$url/import" | jq -e '.added==0 and .skipped==1 and (.rows|length)==1'
           curl -fsS http://127.0.0.1:3000/docs/openapi.json | jq -e .openapi
       - if: failure()

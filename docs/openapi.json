@@ -245,10 +245,38 @@
           "content": {
             "application/json": {
               "schema": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/ImportEntry"
-                }
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/ImportEntry"
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "entries",
+                      "expected"
+                    ],
+                    "properties": {
+                      "entries": {
+                        "type": "array",
+                        "items": {
+                          "$ref": "#/components/schemas/ImportEntry"
+                        }
+                      },
+                      "expected": {
+                        "type": "array",
+                        "description": "Zero-based indices of the records shown as new in the confirmed preview, in ascending order.",
+                        "items": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "uniqueItems": true
+                      }
+                    }
+                  }
+                ]
               }
             }
           }
@@ -266,6 +294,16 @@
           },
           "400": {
             "description": "Invalid import",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The requested preview no longer matches the current applications. Refresh the preview before retrying.",
             "content": {
               "application/json": {
                 "schema": {

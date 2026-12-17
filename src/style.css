@@ -57,6 +57,11 @@ footer{margin:16px 0;flex-wrap:wrap}
 footer button{text-decoration:underline}
 dialog{inset:0 0 0 auto;margin:0;padding:0 24px;border:0;height:100dvh;max-height:none;width:420px;max-width:100%;color:inherit;background:var(--surface)}
 dialog::backdrop{background:var(--backdrop)}
+.import-preview{width:560px;overflow-wrap:anywhere}
+.preview-group{display:block;margin:20px 0}
+.preview-group ul{margin:0;padding:0;list-style:none}
+.preview-group li{padding:10px 0;border-bottom:1px solid var(--line)}
+.preview-group small{display:block}
 body:has(dialog[open]){overflow:hidden}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 label{display:grid;gap:5px;margin:14px 0}
@@ -64,7 +69,7 @@ label>*{min-width:0;width:100%}
 #follow-up-help{display:block;margin-top:-8px}
 .follow-up-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .follow-up-actions button{background:var(--field);border:1px solid var(--control-border);padding:4px 10px}
-form footer{position:sticky;bottom:0;background:var(--surface);justify-content:flex-end;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
+form footer,.preview-actions{position:sticky;bottom:0;background:var(--surface);justify-content:flex-end;padding:12px 0;border-top:1px solid var(--line);font-size:14px}
 [role=alert]{width:100%}
 .mobile{display:none}
 @media(max-width:799px){

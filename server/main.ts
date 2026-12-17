@@ -2,7 +2,7 @@ import express from 'express'
 import pg from 'pg'
 import {readFile} from 'node:fs/promises'
 import {validate,today,type Input,type Job} from '../src/domain.ts'
-import {mergeImport,validateImportEntry,type ImportEntry} from '../src/import.ts'
+import {ImportChangedError,mergeImport,validateImportEntry,type ImportEntry} from '../src/import.ts'
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL})
 await pool.query(await readFile(new URL('./001.sql',import.meta.url),'utf8'))
 const app=express()
@@ -11,11 +11,19 @@ const fields=`id,company,role,status,to_char(applied_on,'YYYY-MM-DD') AS "applie
  to_char(follow_up_on,'YYYY-MM-DD') AS "followUpOn",url,notes`
 app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
  let entries:ImportEntry[]
+ let expected:number[]|undefined
  try{
   const zone=req.get('X-Time-Zone')
-  if(!zone||!Array.isArray(req.body))throw Error('Invalid request.')
+  const legacy=Array.isArray(req.body)
+  const batch=legacy?req.body:req.body?.entries
+  if(!zone||!Array.isArray(batch))throw Error('Invalid request.')
+  if(!legacy){
+   const indices=req.body.expected
+   if(!Array.isArray(indices)||indices.some((index,i)=>!Number.isInteger(index)||index<0||index>=batch.length||(i>0&&index<=indices[i-1])))throw Error('Invalid preview.')
+   expected=indices
+  }
   const day=today(zone)
-  entries=req.body.map(entry=>validateImportEntry(entry,day))
+  entries=batch.map(entry=>validateImportEntry(entry,day))
  }catch{
   res.status(400).json({message:'Invalid request.'})
   return
@@ -26,7 +34,7 @@ app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
   await client.query('BEGIN')
   await client.query('LOCK TABLE applications IN SHARE ROW EXCLUSIVE MODE')
   const {rows}=await client.query<Job>('SELECT '+fields+' FROM applications')
-  const result=mergeImport(rows,entries)
+  const result=mergeImport(rows,entries,expected)
   if(result.added)await client.query(`
    INSERT INTO applications(id,company,role,status,applied_on,follow_up_on,url,notes)
    SELECT id,company,role,status,"appliedOn","followUpOn",url,notes
@@ -36,6 +44,10 @@ app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
   res.json(result)
  }catch(error){
   await client.query('ROLLBACK')
+  if(error instanceof ImportChangedError){
+   res.status(409).json({message:error.message})
+   return
+  }
   throw error
  }finally{client.release()}
 })

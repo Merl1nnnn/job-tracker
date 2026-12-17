@@ -4,7 +4,7 @@ import {select,validate,due,today,shift,type Input,type Job} from '../src/domain
 import {local} from '../src/repository.ts'
 import {applicationsCsv,CsvImportError,importCsv} from '../src/csv.ts'
 import {translations} from '../src/i18n.ts'
-import {mergeImport} from '../src/import.ts'
+import {ImportChangedError,mergeImport,planImport} from '../src/import.ts'
 const day='2026-12-15'
 const input:Input={company:' North ',role:'Dev',status:'interview',url:null,notes:null,appliedOn:'2026-12-10',followUpOn:day}
 test('calendar boundary',()=>{
@@ -53,6 +53,16 @@ test('repeat imports skip matches without overwriting edits or collapsing identi
  const legacy=mergeImport([initial.rows[0]],[entry,entry])
  assert.equal(legacy.added,1)
  assert.deepEqual(mergeImport(legacy.rows,[entry,entry]),{rows:legacy.rows,added:0,skipped:2})
+})
+test('import preview reports row decisions and rejects a stale confirmation',()=>{
+ const existing={...input,company:'North',id:crypto.randomUUID()}
+ const second={...existing,id:crypto.randomUUID()}
+ const third={...existing,company:'South',id:crypto.randomUUID()}
+ const entries=[second,existing,third,third]
+ const expected=planImport([existing],entries)
+ assert.deepEqual(expected,[0,2])
+ assert.deepEqual(mergeImport([existing],entries,expected),{rows:[existing,second,third],added:2,skipped:2})
+ assert.throws(()=>mergeImport([existing,third],entries,expected),ImportChangedError)
 })
 test('demo CRUD, reset and failed write',async()=>{
  const store=new Map<string,string>()
