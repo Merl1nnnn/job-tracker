@@ -1,6 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {closed,due,followUpViews,matchesFollowUp,select,shift,statuses,today,validate,type FollowUpView,type Input,type Job} from './domain.ts'
+import {closed,due,followUpViews,isPostingUrl,matchesFollowUp,select,shift,statuses,today,validate,type FollowUpView,type Input,type Job} from './domain.ts'
+import {applicationsCsv} from './csv.ts'
 import {errorKey,languages,translations,type Copy,type Language} from './i18n.ts'
 import {local,api} from './repository.ts'
 import './style.css'
@@ -85,6 +86,18 @@ function App(){
 
  const list=select(rows,day,view,status,q,sort,dir)
  const addedIsHidden=addedId!==undefined&&!list.some(j=>j.id===addedId)
+ function exportCsv(){
+  const all=select(rows,day,'','','',sort,dir)
+  const file=new Blob([applicationsCsv(all,copy)],{type:'text/csv;charset=utf-8'})
+  const url=URL.createObjectURL(file)
+  const link=document.createElement('a')
+  link.href=url
+  link.download='job-tracker-'+today()+'.csv'
+  document.body.append(link)
+  link.click()
+  link.remove()
+  window.setTimeout(()=>URL.revokeObjectURL(url),1000)
+ }
  function heading(k:Sort){
   return <th aria-sort={sort!==k?'none':dir===1?'ascending':'descending'}><button onClick={()=>{order(sort===k?-dir:1);setSort(k)}}>{copy[columns[k]]} {sort===k&&(dir===1?'↑':'↓')}</button></th>
  }
@@ -122,15 +135,24 @@ function App(){
    }}>
     {keys.flatMap(k=>[1,-1].map(n=><option key={k+n} value={k+n}>{copy[columns[k]]} {n===1?'↑':'↓'}</option>))}
    </select>
-   {(view||status||q)&&<button onClick={clear}>{copy.clear}</button>}
-   <small>{copy.shown.replace('{count}',String(list.length))}</small>
+   <div className="list-tools">
+    {(view||status||q)&&<button onClick={clear}>{copy.clear}</button>}
+    <small>{copy.shown.replace('{count}',String(list.length))}</small>
+    <button disabled={state!=='ready'||rows.length===0} onClick={exportCsv}>{copy.exportCsv}</button>
+   </div>
   </section>
   {addedIsHidden&&<p><span role="status">{copy.addedHidden}</span> <button onClick={clear}>{copy.showAll}</button></p>}
   {state==='loading'?<p>{copy.loading}</p>:state==='error'?<p role="alert">{copy.loadError} <button onClick={()=>load()}>{copy.retry}</button></p>:!list.length?<p>{rows.length?copy.noMatches:copy.empty}</p>:
    <table>
     <thead><tr>{heading('company')}<th>{copy.status}</th>{heading('appliedOn')}{heading('followUpOn')}</tr></thead>
     <tbody>{list.map(j=><tr key={j.id} onClick={()=>setEdit(j)}>
-     <td><button onClick={()=>setEdit(j)}>{j.company}</button><small>{j.role}</small><small className="mobile">{copy[j.status]}</small></td>
+     <td>
+      <button onClick={()=>setEdit(j)}>{j.company}</button>
+      <small>{j.role}{j.url&&isPostingUrl(j.url)&&
+       <a className="posting-link" href={j.url} target="_blank" rel="noreferrer" aria-label={copy.openPosting+' · '+j.company+' · '+j.role} onClick={event=>event.stopPropagation()}>{copy.openPosting}</a>
+      }</small>
+      <small className="mobile">{copy[j.status]}</small>
+     </td>
      <td>{copy[j.status]}</td><td>{date(j.appliedOn,day,language)}</td>
      <td className={due(j,day)}>
       {!j.followUpOn?'—':j.followUpOn===day?copy.today:date(j.followUpOn,day,language)}

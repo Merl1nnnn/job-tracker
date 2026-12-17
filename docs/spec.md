@@ -10,6 +10,7 @@ The primary user applies to multiple employers and wants to answer two questions
 4. Sort by company, applied date or follow-up date. Repeating the column action reverses order. Missing dates always sort last. Use ID ascending for ties.
 5. Open a row to edit it. Allow any status change, including corrections. Mark a follow-up done to clear its date, or reschedule it. Set the date directly or use a shortcut for tomorrow, three days from today or seven days from today. Confirm deletion with company and role visible. Cancel keeps the entry.
 6. Only in demo mode, confirm Reset demo to replace this app’s entries with fresh samples and clear filters.
+7. Open a saved posting directly from its row. Export all applications to CSV, including entries hidden by filters. The file uses ISO dates and the current interface language for column headings and statuses.
 
 ## Record rules
 

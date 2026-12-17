@@ -38,13 +38,17 @@ nav button span{overflow-wrap:anywhere}
 [aria-pressed=true]{color:var(--text);border-color:currentColor;font-weight:550}
 section{margin:22px 0;flex-wrap:wrap}
 section input{width:300px}
-section small,footer a{margin-left:auto}
+.list-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;column-gap:12px;margin-left:auto}
+.list-tools button:last-child{text-decoration:underline}
+.list-tools button:disabled{opacity:.55;cursor:default}
+footer a{margin-left:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
 th,small,footer,a{font-weight:400;font-size:12px;color:var(--muted)}
 th:first-child{width:42%}
 td{padding:12px 0;overflow-wrap:anywhere}
 td button{font-weight:600;min-height:0;text-align:left;overflow-wrap:anywhere}
 td small{display:block;font-size:13px}
+.posting-link{display:inline-flex;align-items:center;margin-inline-start:8px;min-height:24px;font-size:inherit}
 td:last-child,th:last-child{text-align:right}
 tbody tr:hover{background:var(--hover)}
 .overdue,[role=alert]{color:var(--danger)}
@@ -73,6 +77,7 @@ h1{font-size:21px}
 .primary{padding:0 10px}
 section input{width:100%}
 section select{flex:1 1 0}
+.list-tools{flex:1 1 100%;justify-content:space-between}
 :is(td,th):is(:nth-child(2),:nth-child(3)){display:none}
 th:first-child{width:56%}
 td:first-child{padding-right:10px}

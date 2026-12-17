@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {select,validate,due,today,shift,type Input,type Job} from '../src/domain.ts'
 import {local} from '../src/repository.ts'
+import {applicationsCsv} from '../src/csv.ts'
+import {translations} from '../src/i18n.ts'
 const day='2026-12-15'
 const input:Input={company:' North ',role:'Dev',status:'interview',url:null,notes:null,appliedOn:'2026-12-10',followUpOn:day}
 test('calendar boundary',()=>{
@@ -24,6 +26,13 @@ test('upcoming follow-ups cover tomorrow through seven days from today',()=>{
  const rows:Job[]=[-1,0,1,7,8].map(offset=>({...input,id:String(offset),followUpOn:shift(day,offset)}))
  rows.push({...rows[0],id:'no-date',followUpOn:null})
  assert.deepEqual(select(rows,day,'upcoming','interview',' NORTH ','followUpOn',1).map(j=>j.id),['1','7'])
+})
+test('CSV export preserves localized text, quoted fields and multiline notes',()=>{
+ const csv=applicationsCsv([{
+  ...input,id:'1',company:'Київ, "Обрій"',role:'=Developer',notes:'Перший рядок\nДругий рядок',followUpOn:null
+ }],translations.uk)
+ assert.equal(csv,'\uFEFF"Компанія","Посада","Статус","Дата відгуку","Дата наступного контакту","Посилання на вакансію","Нотатки"\r\n'+
+  '"Київ, ""Обрій""","\'=Developer","Співбесіда","2026-12-10","","","Перший рядок\nДругий рядок"\r\n')
 })
 test('demo CRUD, reset and failed write',async()=>{
  const store=new Map<string,string>()
