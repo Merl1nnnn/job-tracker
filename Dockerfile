@@ -10,7 +10,7 @@ COPY --from=build /app/node_modules node_modules
 COPY --from=build /app/dist dist
 COPY package.json .
 COPY server server
-COPY src/domain.ts src/domain.ts
+COPY src/domain.ts src/import.ts src/
 ENV HOST=0.0.0.0
 USER node
 CMD ["node","server/main.ts"]
