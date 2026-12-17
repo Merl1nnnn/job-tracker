@@ -17,16 +17,17 @@ jobs:
         run: |
           url=http://127.0.0.1:3000/api/applications
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors "$url"
-          data='{"company":"Test","role":"Dev","status":"applied","appliedOn":"2025-01-01","followUpOn":null,"url":null,"notes":null}'
+          data='{"company":"Test","role":"Dev","status":"applied","appliedOn":"2025-01-01","followUpOn":"2025-01-03","url":null,"notes":"Keep these notes"}'
           id=$(curl -fsS -H 'X-Time-Zone: UTC' --json "$data" "$url" | jq -er .id)
           docker compose restart app
           curl -fsS --retry 8 --retry-connrefused --retry-all-errors "$url" | jq -e --arg id "$id" '.[0].id==$id'
           curl -fsS -X PUT -H 'X-Time-Zone: UTC' --json "${data/applied/interview}" "$url/$id" | jq -e '.status=="interview"'
+          curl -fsS -X PATCH --json '{"status":"rejected"}' "$url/$id/status" | jq -e '.status=="rejected" and .followUpOn==null and .notes=="Keep these notes"'
           curl -fsS -X DELETE "$url/$id"
           curl -fsS "$url" | jq -e 'length==0'
           payload=$(jq -cn --argjson row "$data" --arg id "$id" '[$row + {id: $id}]')
-          confirmed=$(jq -cn --argjson entries "$payload" '{entries: $entries, expected: [0]}')
-          curl -fsS -H 'X-Time-Zone: UTC' --json "$confirmed" "$url/import" | jq -e --arg id "$id" '.added==1 and .skipped==0 and .rows[0].id==$id'
+          confirmed=$(jq -cn --argjson entries "$payload" '{entries: ($entries + [($entries[0] | del(.id) | .company = "Unselected")]), expected: [0,1], selected: [0]}')
+          curl -fsS -H 'X-Time-Zone: UTC' --json "$confirmed" "$url/import" | jq -e --arg id "$id" '.added==1 and .skipped==1 and (.rows|length)==1 and .rows[0].id==$id'
           status=$(curl -sS -o /dev/null -w '%{http_code}' -H 'X-Time-Zone: UTC' --json "$confirmed" "$url/import")
           test "$status" = 409
           curl -fsS -H 'X-Time-Zone: UTC' --json "$payload" "$url/import" | jq -e '.added==0 and .skipped==1 and (.rows|length)==1'

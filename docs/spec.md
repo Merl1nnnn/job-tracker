@@ -11,7 +11,8 @@ The primary user applies to multiple employers and wants to answer two questions
 5. Open a row to edit it. Allow any status change, including corrections. Mark a follow-up done to clear its date, or reschedule it. Set the date directly or use a shortcut for tomorrow, three days from today or seven days from today. Confirm deletion with company and role visible. Cancel keeps the entry.
 6. Only in demo mode, confirm Reset demo to replace this app’s entries with fresh samples and clear filters.
 7. Open a saved posting directly from its row. Export all applications to CSV, including entries hidden by filters. The file uses ISO dates and the current interface language for column headings and statuses.
-8. Import a Job Tracker CSV in any supported language. Preview which applications will be added or skipped, then confirm to save. If another tab changes those decisions, review the updated preview. Match existing applications by ID or identical content. Older CSV files without IDs use content matching. Existing applications keep their current values.
+8. Import a Job Tracker CSV in any supported language. Preview the new and existing applications, then select which new rows to save. If another tab changes the preview, review it again. Match existing applications by ID or identical content. Older CSV files without IDs use content matching. Existing applications keep their current values.
+9. Switch between the list and the status board. Both views use the same search and filters. Change status directly on a board card. Confirm before closing an application that has a follow-up date, because closing clears it.
 
 ## Record rules
 

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {closed,due,followUpViews,isPostingUrl,matchesFollowUp,select,shift,statuses,today,validate,type FollowUpView,type Input,type Job} from './domain.ts'
 import {applicationsCsv,CsvImportError,importCsv} from './csv.ts'
+import {JobBoard} from './board.tsx'
 import {ImportChangedError,planImport,type ConfirmedImport} from './import.ts'
 import {errorKey,languages,translations,type Copy,type Language} from './i18n.ts'
 import {local,api} from './repository.ts'
@@ -10,6 +11,7 @@ import './style.css'
 const repo=import.meta.env.VITE_DEMO_MODE==='true'?local:api
 const themeKey='job-tracker:theme'
 const languageKey='job-tracker:language'
+const displayKey='job-tracker:display'
 const root=document.documentElement
 
 function readPreference(key:string){
@@ -44,7 +46,7 @@ type Sort=keyof typeof columns
 const keys=Object.keys(columns) as Sort[]
 const viewLabels={'':'all',overdue:'overdue',today:'dueToday',upcoming:'upcoming'} as const
 type ImportFeedback={type:'done',added:number,skipped:number}|{type:'invalid',record?:number}|{type:'failed'}
-type Preview=ConfirmedImport & {fileName:string,message?:'importChanged'|'importError'}
+type Preview=ConfirmedImport & {selected:number[],fileName:string,message?:'importChanged'|'importError'}
 
 function date(d:string,day:string,language:Language){
  return new Date(d+'T12:00:00').toLocaleDateString(locale[language],{
@@ -60,6 +62,9 @@ function App(){
  const [addedId,setAddedId]=useState<string>()
  const [q,search]=useState(''),[status,filter]=useState(''),[view,show]=useState<FollowUpView>('')
  const [sort,setSort]=useState<Sort>('appliedOn'),[dir,order]=useState(-1)
+ const [display,setDisplay]=useState<'list'|'board'>(()=>readPreference(displayKey)==='board'?'board':'list')
+ const [updating,setUpdating]=useState(false)
+ const [statusFeedback,setStatusFeedback]=useState<keyof Copy>()
  const csvInput=useRef<HTMLInputElement>(null)
  const [importing,setImporting]=useState(false)
  const [feedback,setFeedback]=useState<ImportFeedback>()
@@ -93,7 +98,19 @@ function App(){
 
  const list=select(rows,day,view,status,q,sort,dir)
  const addedIsHidden=addedId!==undefined&&!list.some(j=>j.id===addedId)
- const canWrite=state==='ready'&&!importing
+ const canWrite=state==='ready'&&!importing&&!updating
+ async function changeStatus(job:Job,status:Input['status']){
+  if(!canWrite||status===job.status)return
+  if(closed(status)&&job.followUpOn&&!confirm(copy.closeStatusConfirm))return
+  setStatusFeedback(undefined)
+  setUpdating(true)
+  try{
+   const updated=await repo.changeStatus(job.id,status)
+   setRows(current=>current.map(row=>row.id===updated.id?updated:row))
+   setStatusFeedback('statusChanged')
+  }catch(error){setStatusFeedback(errorKey(error))}
+  finally{setUpdating(false)}
+ }
  async function importFile(file:File){
   setFeedback(undefined)
   setImporting(true)
@@ -101,16 +118,18 @@ function App(){
    const entries=importCsv(await file.text(),today())
    const current=await repo.list()
    setRows(current)
-   setPreview({entries,expected:planImport(current,entries),fileName:file.name})
+   const expected=planImport(current,entries)
+   setPreview({entries,expected,selected:expected,fileName:file.name})
   }catch(error){
    setFeedback(error instanceof CsvImportError?{type:'invalid',record:error.record}:{type:'failed'})
   }finally{setImporting(false)}
  }
  async function confirmImport(currentPreview:Preview){
+  if(!currentPreview.selected.length)return
   setImporting(true)
   try{
-   const {entries,expected}=currentPreview
-   const result=await repo.importRows(entries,expected)
+   const {entries,expected,selected}=currentPreview
+   const result=await repo.importRows(entries,expected,selected)
    setRows(result.rows)
    setFeedback({type:'done',added:result.added,skipped:result.skipped})
    setPreview(undefined)
@@ -119,7 +138,9 @@ function App(){
     try{
      const current=await repo.list()
      setRows(current)
-     setPreview({...currentPreview,expected:planImport(current,currentPreview.entries),message:'importChanged'})
+     const expected=planImport(current,currentPreview.entries)
+     const previousSelection=new Set(currentPreview.selected)
+     setPreview({...currentPreview,expected,selected:expected.filter(index=>previousSelection.has(index)),message:'importChanged'})
     }catch{setPreview({...currentPreview,message:'importError'})}
    }else setPreview({...currentPreview,message:'importError'})
   }finally{setImporting(false)}
@@ -162,12 +183,18 @@ function App(){
    </button>
   )}</nav>
   <section className="filters">
+   <div className="view-switch" role="group" aria-label={copy.displayMode}>
+    {(['list','board'] as const).map(mode=><button key={mode} aria-pressed={display===mode} onClick={()=>{
+     setDisplay(mode)
+     savePreference(displayKey,mode)
+    }}>{mode==='list'?copy.displayList:copy.displayBoard}</button>)}
+   </div>
    <input type="search" aria-label={copy.search} placeholder={copy.searchPlaceholder} value={q} onChange={e=>search(e.target.value)}/>
    <select aria-label={copy.status} value={status} onChange={e=>filter(e.target.value)}>
     <option value="">{copy.allStatuses}</option>
     {statuses.map(s=><option key={s} value={s}>{copy[s]}</option>)}
    </select>
-   <select className="mobile" aria-label={copy.sort} value={sort+dir} onChange={e=>{
+   <select className={display==='list'?'mobile':undefined} aria-label={copy.sort} value={sort+dir} onChange={e=>{
     const [key]=keys.filter(k=>e.target.value.startsWith(k))
     setSort(key);order(Number(e.target.value.slice(key.length)))
    }}>
@@ -188,8 +215,10 @@ function App(){
   {feedback?.type==='done'&&<p role="status">{copy.importedCsv.replace('{added}',String(feedback.added)).replace('{skipped}',String(feedback.skipped))}</p>}
   {feedback?.type==='invalid'&&<p role="alert">{feedback.record?copy.invalidCsvRecord.replace('{record}',String(feedback.record)):copy.invalidCsv}</p>}
   {feedback?.type==='failed'&&<p role="alert">{copy.importError}</p>}
+  {statusFeedback&&<p role={statusFeedback==='statusChanged'?'status':'alert'}>{copy[statusFeedback]}</p>}
   {addedIsHidden&&<p><span role="status">{copy.addedHidden}</span> <button onClick={clear}>{copy.showAll}</button></p>}
-  {state==='loading'?<p>{copy.loading}</p>:state==='error'?<p role="alert">{copy.loadError} <button onClick={()=>load()}>{copy.retry}</button></p>:!list.length?<p>{rows.length?copy.noMatches:copy.empty}</p>:
+  {state==='loading'?<p>{copy.loading}</p>:state==='error'?<p role="alert">{copy.loadError} <button onClick={()=>load()}>{copy.retry}</button></p>:!list.length?<p>{rows.length?copy.noMatches:copy.empty}</p>:display==='board'?
+   <JobBoard rows={list} day={day} copy={copy} formatDate={value=>date(value,day,language)} disabled={!canWrite} edit={setEdit} changeStatus={changeStatus}/>:
    <table>
     <thead><tr>{heading('company')}<th>{copy.status}</th>{heading('appliedOn')}{heading('followUpOn')}</tr></thead>
     <tbody>{list.map(j=><tr key={j.id} onClick={()=>{if(canWrite)setEdit(j)}}>
@@ -208,11 +237,11 @@ function App(){
     </tr>)}</tbody>
    </table>}
   <footer>
-   {repo.reset?<><span>{copy.demo}</span><button disabled={importing} onClick={()=>load(true)}>{copy.reset}</button></>:<span>{copy.database}</span>}
+   {repo.reset?<><span>{copy.demo}</span><button disabled={importing||updating} onClick={()=>load(true)}>{copy.reset}</button></>:<span>{copy.database}</span>}
    {!import.meta.env.DEV&&<a href="./docs/">{copy.apiDocs}</a>}
   </footer>
   {preview&&<ImportPreview preview={preview} day={day} language={language} busy={importing}
-   close={()=>setPreview(undefined)} confirm={()=>confirmImport(preview)}/>}
+   close={()=>setPreview(undefined)} confirm={()=>confirmImport(preview)} select={selected=>setPreview({...preview,selected})}/>}
   {edit!==undefined&&<Editor job={edit} day={day} copy={copy} close={()=>setEdit(undefined)} done={j=>{
    const next=rows.filter(r=>r.id!==edit?.id)
    setAddedId(undefined)
@@ -228,15 +257,18 @@ function App(){
  </main>
 }
 
-function ImportPreview({preview,day,language,busy,close,confirm}:{preview:Preview,day:string,language:Language,busy:boolean,close:()=>void,confirm:()=>void}){
+function ImportPreview({preview,day,language,busy,close,confirm,select}:{preview:Preview,day:string,language:Language,busy:boolean,close:()=>void,confirm:()=>void,select:(indices:number[])=>void}){
  const dialog=useRef<HTMLDialogElement>(null)
  useEffect(()=>{dialog.current!.showModal()},[])
  const copy=translations[language]
  const additions=new Set(preview.expected)
- const decisions=[
-  {title:copy.importAdd,entries:preview.entries.filter((_,index)=>additions.has(index))},
-  {title:copy.importSkip,entries:preview.entries.filter((_,index)=>!additions.has(index))},
- ]
+ const selected=new Set(preview.selected)
+ const skipped=preview.entries.filter((_,index)=>!additions.has(index))
+ function entryDetails(entry:Preview['entries'][number]){
+  return <span><strong>{entry.company}</strong> · {entry.role}
+   <small>{copy[entry.status]} · {date(entry.appliedOn,day,language)}</small>
+  </span>
+ }
 
  return <dialog ref={dialog} className="import-preview" aria-labelledby="import-preview-title" onCancel={event=>{
   event.preventDefault()
@@ -245,16 +277,33 @@ function ImportPreview({preview,day,language,busy,close,confirm}:{preview:Previe
   <h2 id="import-preview-title">{copy.importPreview}</h2>
   <p>{preview.fileName}</p>
   {preview.message&&<p role="alert">{copy[preview.message]}</p>}
-  {decisions.map(({title,entries})=><section key={title} className="preview-group" aria-label={title}>
-   <h3>{title} ({entries.length})</h3>
-   {entries.length>0&&<ul>{entries.map((entry,index)=><li key={index}>
-    <strong>{entry.company}</strong> · {entry.role}
-    <small>{copy[entry.status]} · {date(entry.appliedOn,day,language)}</small>
-   </li>)}</ul>}
-  </section>)}
+  <section className="preview-group" aria-label={copy.importAdd}>
+   <h3>{copy.importAdd} ({additions.size})</h3>
+   {additions.size>0&&<>
+    <div className="preview-tools">
+     <small role="status">{copy.importSelected.replace('{count}',String(selected.size))}</small>
+     <button disabled={busy||selected.size===additions.size} onClick={()=>select(preview.expected)}>{copy.selectAll}</button>
+     <button disabled={busy||!selected.size} onClick={()=>select([])}>{copy.clearSelection}</button>
+    </div>
+    <ul>{preview.expected.map(index=><li key={index}>
+     <label className="preview-choice">
+      <input type="checkbox" checked={selected.has(index)} disabled={busy} onChange={event=>{
+       if(event.currentTarget.checked)selected.add(index)
+       else selected.delete(index)
+       select(preview.expected.filter(candidate=>selected.has(candidate)))
+      }}/>
+      {entryDetails(preview.entries[index])}
+     </label>
+    </li>)}</ul>
+   </>}
+  </section>
+  <section className="preview-group" aria-label={copy.importSkip}>
+   <h3>{copy.importSkip} ({skipped.length})</h3>
+   {skipped.length>0&&<ul>{skipped.map((entry,index)=><li key={index}>{entryDetails(entry)}</li>)}</ul>}
+  </section>
   <footer className="preview-actions">
    <button autoFocus disabled={busy} onClick={close}>{additions.size?copy.cancel:copy.close}</button>
-   {additions.size>0&&<button className="primary" disabled={busy} onClick={confirm}>{busy?copy.importingCsv:copy.importConfirm}</button>}
+   {additions.size>0&&<button className="primary" disabled={busy||!selected.size} onClick={confirm}>{busy?copy.importingCsv:copy.importConfirm}</button>}
   </footer>
  </dialog>
 }

@@ -41,6 +41,9 @@ section input{width:300px}
 .list-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;column-gap:12px;margin-left:auto}
 .list-tools .csv-action{text-decoration:underline}
 .list-tools button:disabled{opacity:.55;cursor:default}
+.view-switch{display:flex;gap:4px}
+.view-switch button{min-width:76px;padding:0 10px;border:1px solid var(--control-border)}
+.view-switch button[aria-pressed=true]{background:var(--hover);border-color:var(--muted)}
 footer a{margin-left:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}
 th,small,footer,a{font-weight:400;font-size:12px;color:var(--muted)}
@@ -62,6 +65,21 @@ dialog::backdrop{background:var(--backdrop)}
 .preview-group ul{margin:0;padding:0;list-style:none}
 .preview-group li{padding:10px 0;border-bottom:1px solid var(--line)}
 .preview-group small{display:block}
+.preview-tools{display:flex;align-items:center;gap:0 12px;flex-wrap:wrap}
+.preview-tools button{text-decoration:underline}
+.preview-tools button:disabled,.preview-actions button:disabled{opacity:.55;cursor:default}
+.preview-choice{display:flex;align-items:flex-start;gap:10px;margin:0;cursor:pointer}
+.preview-choice input{width:20px;height:20px;min-height:20px;margin:0;flex:none;accent-color:var(--text)}
+.preview-choice span{width:auto}
+.job-board{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;align-items:start}
+.board-column{display:block;margin:0;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--hover);overflow-wrap:anywhere;min-width:0}
+.board-column h2{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin:0;font-size:14px}
+.board-column ul{list-style:none;padding:0;margin:0}
+.board-card{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:6px;background:var(--surface)}
+.board-card p{margin:0 0 8px}
+.board-card small{display:block}
+.board-company{min-height:28px;font-weight:600;text-align:left;overflow-wrap:anywhere}
+.board-card select{width:100%;margin-top:10px}
 body:has(dialog[open]){overflow:hidden}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 label{display:grid;gap:5px;margin:14px 0}

@@ -2,7 +2,7 @@ import {validate,type Input,type Job} from './domain.ts'
 
 export type ImportEntry=Input & {id?:string}
 export type ImportResult={rows:Job[],added:number,skipped:number}
-export type ConfirmedImport={entries:ImportEntry[],expected:number[]}
+export type ConfirmedImport={entries:ImportEntry[],expected:number[],selected?:number[]}
 
 export class ImportChangedError extends Error{
  constructor(){super('Import preview changed.')}
@@ -49,9 +49,10 @@ export function planImport(rows:Job[],entries:ImportEntry[]):number[]{
  })
 }
 
-export function mergeImport(rows:Job[],entries:ImportEntry[],expected?:number[]):ImportResult{
+export function mergeImport(rows:Job[],entries:ImportEntry[],expected?:number[],selected?:number[]):ImportResult{
  const indices=planImport(rows,entries)
  if(expected&&(indices.length!==expected.length||indices.some((index,i)=>index!==expected[i])))throw new ImportChangedError()
- const added=indices.map(index=>({...entries[index],id:entries[index].id??crypto.randomUUID()}))
+ const selection=selected&&new Set(selected)
+ const added=indices.filter(index=>!selection||selection.has(index)).map(index=>({...entries[index],id:entries[index].id??crypto.randomUUID()}))
  return {rows:[...rows,...added],added:added.length,skipped:entries.length-added.length}
 }

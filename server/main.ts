@@ -1,7 +1,7 @@
 import express from 'express'
 import pg from 'pg'
 import {readFile} from 'node:fs/promises'
-import {validate,today,type Input,type Job} from '../src/domain.ts'
+import {closed,statuses,validate,today,type Input,type Job} from '../src/domain.ts'
 import {ImportChangedError,mergeImport,validateImportEntry,type ImportEntry} from '../src/import.ts'
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL})
 await pool.query(await readFile(new URL('./001.sql',import.meta.url),'utf8'))
@@ -9,18 +9,27 @@ const app=express()
 const path='/api/applications',item=path+'/:id'
 const fields=`id,company,role,status,to_char(applied_on,'YYYY-MM-DD') AS "appliedOn",
  to_char(follow_up_on,'YYYY-MM-DD') AS "followUpOn",url,notes`
+function validIndices(indices:unknown,count:number):indices is number[]{
+ return Array.isArray(indices)&&indices.every((index,i)=>Number.isInteger(index)&&index>=0&&index<count&&(i===0||index>indices[i-1]))
+}
 app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
  let entries:ImportEntry[]
  let expected:number[]|undefined
+ let selected:number[]|undefined
  try{
   const zone=req.get('X-Time-Zone')
   const legacy=Array.isArray(req.body)
   const batch=legacy?req.body:req.body?.entries
   if(!zone||!Array.isArray(batch))throw Error('Invalid request.')
   if(!legacy){
-   const indices=req.body.expected
-   if(!Array.isArray(indices)||indices.some((index,i)=>!Number.isInteger(index)||index<0||index>=batch.length||(i>0&&index<=indices[i-1])))throw Error('Invalid preview.')
+   const {expected:indices,selected:selection}=req.body
+   if(!validIndices(indices,batch.length))throw Error('Invalid preview.')
    expected=indices
+   if(selection!==undefined){
+    const candidates=new Set(expected)
+    if(!validIndices(selection,batch.length)||selection.some(index=>!candidates.has(index)))throw Error('Invalid selection.')
+    selected=selection
+   }
   }
   const day=today(zone)
   entries=batch.map(entry=>validateImportEntry(entry,day))
@@ -34,7 +43,7 @@ app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
   await client.query('BEGIN')
   await client.query('LOCK TABLE applications IN SHARE ROW EXCLUSIVE MODE')
   const {rows}=await client.query<Job>('SELECT '+fields+' FROM applications')
-  const result=mergeImport(rows,entries,expected)
+  const result=mergeImport(rows,entries,expected,selected)
   if(result.added)await client.query(`
    INSERT INTO applications(id,company,role,status,applied_on,follow_up_on,url,notes)
    SELECT id,company,role,status,"appliedOn","followUpOn",url,notes
@@ -74,6 +83,16 @@ const write:express.RequestHandler=async(req,res)=>{
 }
 app.post(path,write)
 app.put(item,write)
+app.patch(item+'/status',async(req,res)=>{
+ const status=req.body?.status
+ if(!statuses.includes(status)){
+  res.status(400).json({message:'Invalid status.'})
+  return
+ }
+ const result=await pool.query('UPDATE applications SET status=$1,follow_up_on=CASE WHEN $2 THEN NULL ELSE follow_up_on END WHERE id=$3 RETURNING '+fields,[status,closed(status),req.params.id])
+ if(!result.rowCount)res.status(404).json({message:'Application missing.'})
+ else res.json(result.rows[0])
+})
 app.delete(item,async(req,res)=>{
  const result=await pool.query('DELETE FROM applications WHERE id=$1',[req.params.id])
  if(!result.rowCount)res.status(404).json({message:'Application missing.'})

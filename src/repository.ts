@@ -1,11 +1,12 @@
-import {today,shift,statuses,validate,type Input,type Job} from './domain.ts'
+import {closed,today,shift,statuses,validate,type Input,type Job} from './domain.ts'
 import {ImportChangedError,mergeImport,validateImportEntry,type ConfirmedImport,type ImportEntry,type ImportResult} from './import.ts'
 export interface Repository{
  list():Promise<Job[]>
  create(input:Input):Promise<Job>
  replace(id:string,input:Input):Promise<Job>
+ changeStatus(id:string,status:Input['status']):Promise<Job>
  remove(id:string):Promise<void>
- importRows(entries:ImportEntry[],expected?:number[]):Promise<ImportResult>
+ importRows(entries:ImportEntry[],expected?:number[],selected?:number[]):Promise<ImportResult>
  reset?():Promise<Job[]>
 }
 const key='job-tracker:v1'
@@ -45,19 +46,36 @@ export const local:Repository={
  async reset(){return withStorage(()=>save(seed()))},
  async create(input){return withStorage(()=>{const j={...validate(input,today()),id:crypto.randomUUID()};save([...read(),j]);return j})},
  async replace(id,input){return withStorage(()=>{const rows=read(),j={...validate(input,today()),id};rows[index(rows,id)]=j;save(rows);return j})},
+ async changeStatus(id,status){return withStorage(()=>{
+  if(!statuses.includes(status))throw Error('Invalid status.')
+  const rows=read()
+  const position=index(rows,id)
+  const current=rows[position]
+  const job={...current,status,followUpOn:closed(status)?null:current.followUpOn}
+  rows[position]=job
+  save(rows)
+  return job
+ })},
  async remove(id){return withStorage(()=>{const rows=read();rows.splice(index(rows,id),1);save(rows)})},
- async importRows(entries,expected){return withStorage(()=>{
+ async importRows(entries,expected,selected){return withStorage(()=>{
   const day=today()
   const validated=entries.map(entry=>validateImportEntry(entry,day))
-  const result=mergeImport(read(),validated,expected)
+  const result=mergeImport(read(),validated,expected,selected)
   if(result.added)save(result.rows)
   return result
  })}
 }
-async function request(method:string,id='',data?:Input|ImportEntry[]|ConfirmedImport){
+async function request(method:string,id='',data?:Input|ImportEntry[]|ConfirmedImport|Pick<Input,'status'>){
  const res=await fetch('/api/applications'+(id?'/'+id:''),{method,body:JSON.stringify(data),headers:{'Content-Type':'application/json','X-Time-Zone':Intl.DateTimeFormat().resolvedOptions().timeZone}})
  if(id==='import'&&res.status===409)throw new ImportChangedError()
  if(!res.ok)throw Error((await res.json()).message)
  if(res.status!==204)return res.json()
 }
-export const api:Repository={list:()=>request('GET'),create:x=>request('POST','',x),replace:(id,x)=>request('PUT',id,x),remove:id=>request('DELETE',id),importRows:(entries,expected)=>request('POST','import',expected?{entries,expected}:entries)}
+export const api:Repository={
+ list:()=>request('GET'),
+ create:x=>request('POST','',x),
+ replace:(id,x)=>request('PUT',id,x),
+ changeStatus:(id,status)=>request('PATCH',id+'/status',{status}),
+ remove:id=>request('DELETE',id),
+ importRows:(entries,expected,selected)=>request('POST','import',expected?{entries,expected,selected}:entries)
+}
