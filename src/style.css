@@ -39,7 +39,7 @@ nav button span{overflow-wrap:anywhere}
 section{margin:22px 0;flex-wrap:wrap}
 section input{width:300px}
 .list-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;column-gap:12px;margin-left:auto}
-.list-tools button:last-child{text-decoration:underline}
+.list-tools .csv-action{text-decoration:underline}
 .list-tools button:disabled{opacity:.55;cursor:default}
 footer a{margin-left:auto}
 table{width:100%;border-collapse:collapse;table-layout:fixed;text-align:left}

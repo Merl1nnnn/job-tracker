@@ -1,9 +1,11 @@
 import {today,shift,statuses,validate,type Input,type Job} from './domain.ts'
+import {mergeImport,validateImportEntry,type ImportEntry,type ImportResult} from './import.ts'
 export interface Repository{
  list():Promise<Job[]>
  create(input:Input):Promise<Job>
  replace(id:string,input:Input):Promise<Job>
  remove(id:string):Promise<void>
+ importRows(entries:ImportEntry[]):Promise<ImportResult>
  reset?():Promise<Job[]>
 }
 const key='job-tracker:v1'
@@ -34,16 +36,27 @@ function index(rows:Job[],id:string){
  if(i<0)throw Error('Entry missing. Reload the page.')
  return i
 }
-export const local:Repository={
- async list(){return read()},
- async reset(){return save(seed())},
- async create(input){const j={...validate(input,today()),id:crypto.randomUUID()};save([...read(),j]);return j},
- async replace(id,input){const rows=read(),j={...validate(input,today()),id};rows[index(rows,id)]=j;save(rows);return j},
- async remove(id){const rows=read();rows.splice(index(rows,id),1);save(rows)}
+async function withStorage<T>(operation:()=>T):Promise<T>{
+ const locks=globalThis.navigator?.locks
+ return locks?await locks.request(key,async()=>operation()):operation()
 }
-async function request(method:string,id='',data?:Input){
+export const local:Repository={
+ async list(){return withStorage(read)},
+ async reset(){return withStorage(()=>save(seed()))},
+ async create(input){return withStorage(()=>{const j={...validate(input,today()),id:crypto.randomUUID()};save([...read(),j]);return j})},
+ async replace(id,input){return withStorage(()=>{const rows=read(),j={...validate(input,today()),id};rows[index(rows,id)]=j;save(rows);return j})},
+ async remove(id){return withStorage(()=>{const rows=read();rows.splice(index(rows,id),1);save(rows)})},
+ async importRows(entries){return withStorage(()=>{
+  const day=today()
+  const validated=entries.map(entry=>validateImportEntry(entry,day))
+  const result=mergeImport(read(),validated)
+  if(result.added)save(result.rows)
+  return result
+ })}
+}
+async function request(method:string,id='',data?:Input|ImportEntry[]){
  const res=await fetch('/api/applications'+(id?'/'+id:''),{method,body:JSON.stringify(data),headers:{'Content-Type':'application/json','X-Time-Zone':Intl.DateTimeFormat().resolvedOptions().timeZone}})
  if(!res.ok)throw Error((await res.json()).message)
  if(res.status!==204)return res.json()
 }
-export const api:Repository={list:()=>request('GET'),create:x=>request('POST','',x),replace:(id,x)=>request('PUT',id,x),remove:id=>request('DELETE',id)}
+export const api:Repository={list:()=>request('GET'),create:x=>request('POST','',x),replace:(id,x)=>request('PUT',id,x),remove:id=>request('DELETE',id),importRows:entries=>request('POST','import',entries)}

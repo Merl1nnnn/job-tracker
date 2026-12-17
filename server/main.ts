@@ -1,14 +1,45 @@
 import express from 'express'
 import pg from 'pg'
 import {readFile} from 'node:fs/promises'
-import {validate,today,type Input} from '../src/domain.ts'
+import {validate,today,type Input,type Job} from '../src/domain.ts'
+import {mergeImport,validateImportEntry,type ImportEntry} from '../src/import.ts'
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL})
 await pool.query(await readFile(new URL('./001.sql',import.meta.url),'utf8'))
 const app=express()
-app.use(express.json({limit:'64kb'}))
 const path='/api/applications',item=path+'/:id'
 const fields=`id,company,role,status,to_char(applied_on,'YYYY-MM-DD') AS "appliedOn",
  to_char(follow_up_on,'YYYY-MM-DD') AS "followUpOn",url,notes`
+app.post(path+'/import',express.json({limit:'16mb'}),async(req,res)=>{
+ let entries:ImportEntry[]
+ try{
+  const zone=req.get('X-Time-Zone')
+  if(!zone||!Array.isArray(req.body))throw Error('Invalid request.')
+  const day=today(zone)
+  entries=req.body.map(entry=>validateImportEntry(entry,day))
+ }catch{
+  res.status(400).json({message:'Invalid request.'})
+  return
+ }
+
+ const client=await pool.connect()
+ try{
+  await client.query('BEGIN')
+  await client.query('LOCK TABLE applications IN SHARE ROW EXCLUSIVE MODE')
+  const {rows}=await client.query<Job>('SELECT '+fields+' FROM applications')
+  const result=mergeImport(rows,entries)
+  if(result.added)await client.query(`
+   INSERT INTO applications(id,company,role,status,applied_on,follow_up_on,url,notes)
+   SELECT id,company,role,status,"appliedOn","followUpOn",url,notes
+   FROM jsonb_to_recordset($1) AS entries(id uuid,company text,role text,status text,"appliedOn" date,"followUpOn" date,url text,notes text)
+  `,[JSON.stringify(result.rows.slice(rows.length))])
+  await client.query('COMMIT')
+  res.json(result)
+ }catch(error){
+  await client.query('ROLLBACK')
+  throw error
+ }finally{client.release()}
+})
+app.use(express.json({limit:'64kb'}))
 app.param('id',(_req,res,next,id)=>{
  if(!/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))res.status(400).json({message:'Invalid ID.'})
  else next()

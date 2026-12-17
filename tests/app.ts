@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {select,validate,due,today,shift,type Input,type Job} from '../src/domain.ts'
 import {local} from '../src/repository.ts'
-import {applicationsCsv} from '../src/csv.ts'
+import {applicationsCsv,CsvImportError,importCsv} from '../src/csv.ts'
 import {translations} from '../src/i18n.ts'
+import {mergeImport} from '../src/import.ts'
 const day='2026-12-15'
 const input:Input={company:' North ',role:'Dev',status:'interview',url:null,notes:null,appliedOn:'2026-12-10',followUpOn:day}
 test('calendar boundary',()=>{
@@ -28,11 +29,30 @@ test('upcoming follow-ups cover tomorrow through seven days from today',()=>{
  assert.deepEqual(select(rows,day,'upcoming','interview',' NORTH ','followUpOn',1).map(j=>j.id),['1','7'])
 })
 test('CSV export preserves localized text, quoted fields and multiline notes',()=>{
- const csv=applicationsCsv([{
-  ...input,id:'1',company:'Київ, "Обрій"',role:'=Developer',notes:'Перший рядок\nДругий рядок',followUpOn:null
- }],translations.uk)
- assert.equal(csv,'\uFEFF"Компанія","Посада","Статус","Дата відгуку","Дата наступного контакту","Посилання на вакансію","Нотатки"\r\n'+
-  '"Київ, ""Обрій""","\'=Developer","Співбесіда","2026-12-10","","","Перший рядок\nДругий рядок"\r\n')
+ const job={...input,id:'b7436548-912a-4de4-81db-d135e2aef518',company:'Київ, "Обрій"',role:'=Developer',notes:"'Перший рядок\nДругий рядок",followUpOn:null}
+ const csv=applicationsCsv([job],translations.uk)
+ assert.match(csv,/^\uFEFF"Компанія","Посада","Статус",/)
+ assert.ok(csv.includes('"Київ, ""Обрій""","\'=Developer","Співбесіда","2026-12-10","","","\'\'Перший рядок\nДругий рядок"'))
+ for(const copy of Object.values(translations))assert.deepEqual(importCsv(applicationsCsv([job],copy),day),[job])
+})
+test('CSV import accepts older exports and identifies a malformed record',()=>{
+ const header='"Company","Role","Status","Applied","Follow-up date","Posting link","Notes"\r\n'
+ const record='"North","Dev","Interview","2026-12-10","","",""\r\n'
+ assert.deepEqual(importCsv(header+record,day),[{...input,company:'North',followUpOn:null}])
+ assert.throws(()=>importCsv(header+record+'"broken',day),error=>error instanceof CsvImportError&&error.record===3)
+ assert.throws(()=>importCsv(header+record.replace('2026-12-10','2026-02-31'),day),error=>error instanceof CsvImportError&&error.record===2)
+})
+test('repeat imports skip matches without overwriting edits or collapsing identical source rows',()=>{
+ const entry={...input,company:'North'}
+ const [first,second]=[crypto.randomUUID(),crypto.randomUUID()]
+ const entries=[{...entry,id:first},{...entry,id:second}]
+ const initial=mergeImport([],entries)
+ assert.equal(initial.added,2)
+ const edited=[{...initial.rows[0],notes:'Updated locally'},initial.rows[1]]
+ assert.deepEqual(mergeImport(edited,entries),{rows:edited,added:0,skipped:2})
+ const legacy=mergeImport([initial.rows[0]],[entry,entry])
+ assert.equal(legacy.added,1)
+ assert.deepEqual(mergeImport(legacy.rows,[entry,entry]),{rows:legacy.rows,added:0,skipped:2})
 })
 test('demo CRUD, reset and failed write',async()=>{
  const store=new Map<string,string>()

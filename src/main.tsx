@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import {closed,due,followUpViews,isPostingUrl,matchesFollowUp,select,shift,statuses,today,validate,type FollowUpView,type Input,type Job} from './domain.ts'
-import {applicationsCsv} from './csv.ts'
+import {applicationsCsv,CsvImportError,importCsv} from './csv.ts'
 import {errorKey,languages,translations,type Copy,type Language} from './i18n.ts'
 import {local,api} from './repository.ts'
 import './style.css'
@@ -42,6 +42,7 @@ const columns={company:'companyRole',appliedOn:'appliedOn',followUpOn:'followUpO
 type Sort=keyof typeof columns
 const keys=Object.keys(columns) as Sort[]
 const viewLabels={'':'all',overdue:'overdue',today:'dueToday',upcoming:'upcoming'} as const
+type ImportFeedback={type:'done',added:number,skipped:number}|{type:'invalid',record?:number}|{type:'failed'}
 
 function date(d:string,day:string,language:Language){
  return new Date(d+'T12:00:00').toLocaleDateString(locale[language],{
@@ -57,6 +58,9 @@ function App(){
  const [addedId,setAddedId]=useState<string>()
  const [q,search]=useState(''),[status,filter]=useState(''),[view,show]=useState<FollowUpView>('')
  const [sort,setSort]=useState<Sort>('appliedOn'),[dir,order]=useState(-1)
+ const csvInput=useRef<HTMLInputElement>(null)
+ const [importing,setImporting]=useState(false)
+ const [feedback,setFeedback]=useState<ImportFeedback>()
 
  useEffect(()=>{
   root.lang=language
@@ -86,6 +90,19 @@ function App(){
 
  const list=select(rows,day,view,status,q,sort,dir)
  const addedIsHidden=addedId!==undefined&&!list.some(j=>j.id===addedId)
+ const canWrite=state==='ready'&&!importing
+ async function importFile(file:File){
+  setFeedback(undefined)
+  setImporting(true)
+  try{
+   const entries=importCsv(await file.text(),today())
+   const result=await repo.importRows(entries)
+   setRows(result.rows)
+   setFeedback({type:'done',added:result.added,skipped:result.skipped})
+  }catch(error){
+   setFeedback(error instanceof CsvImportError?{type:'invalid',record:error.record}:{type:'failed'})
+  }finally{setImporting(false)}
+ }
  function exportCsv(){
   const all=select(rows,day,'','','',sort,dir)
   const file=new Blob([applicationsCsv(all,copy)],{type:'text/csv;charset=utf-8'})
@@ -114,7 +131,7 @@ function App(){
      {Object.entries(languages).map(([code,name])=><option key={code} value={code} lang={code}>{name}</option>)}
     </select>
     <ThemeSelect copy={copy}/>
-    <button className="primary" disabled={state!=='ready'} onClick={()=>setEdit(null)}>+ {copy.add}</button>
+    <button className="primary" disabled={!canWrite} onClick={()=>setEdit(null)}>+ {copy.add}</button>
    </div>
   </header>
   <nav>{followUpViews.map(v=>
@@ -138,16 +155,25 @@ function App(){
    <div className="list-tools">
     {(view||status||q)&&<button onClick={clear}>{copy.clear}</button>}
     <small>{copy.shown.replace('{count}',String(list.length))}</small>
-    <button disabled={state!=='ready'||rows.length===0} onClick={exportCsv}>{copy.exportCsv}</button>
+    <button className="csv-action" disabled={!canWrite||rows.length===0} onClick={exportCsv}>{copy.exportCsv}</button>
+    <button className="csv-action" disabled={!canWrite} onClick={()=>csvInput.current?.click()}>{importing?copy.importingCsv:copy.importCsv}</button>
+    <input ref={csvInput} type="file" accept=".csv,text/csv" hidden onChange={event=>{
+     const file=event.currentTarget.files?.[0]
+     event.currentTarget.value=''
+     if(file&&canWrite)void importFile(file)
+    }}/>
    </div>
   </section>
+  {feedback?.type==='done'&&<p role="status">{copy.importedCsv.replace('{added}',String(feedback.added)).replace('{skipped}',String(feedback.skipped))}</p>}
+  {feedback?.type==='invalid'&&<p role="alert">{feedback.record?copy.invalidCsvRecord.replace('{record}',String(feedback.record)):copy.invalidCsv}</p>}
+  {feedback?.type==='failed'&&<p role="alert">{copy.importError}</p>}
   {addedIsHidden&&<p><span role="status">{copy.addedHidden}</span> <button onClick={clear}>{copy.showAll}</button></p>}
   {state==='loading'?<p>{copy.loading}</p>:state==='error'?<p role="alert">{copy.loadError} <button onClick={()=>load()}>{copy.retry}</button></p>:!list.length?<p>{rows.length?copy.noMatches:copy.empty}</p>:
    <table>
     <thead><tr>{heading('company')}<th>{copy.status}</th>{heading('appliedOn')}{heading('followUpOn')}</tr></thead>
-    <tbody>{list.map(j=><tr key={j.id} onClick={()=>setEdit(j)}>
+    <tbody>{list.map(j=><tr key={j.id} onClick={()=>{if(canWrite)setEdit(j)}}>
      <td>
-      <button onClick={()=>setEdit(j)}>{j.company}</button>
+      <button disabled={!canWrite} onClick={()=>setEdit(j)}>{j.company}</button>
       <small>{j.role}{j.url&&isPostingUrl(j.url)&&
        <a className="posting-link" href={j.url} target="_blank" rel="noreferrer" aria-label={copy.openPosting+' · '+j.company+' · '+j.role} onClick={event=>event.stopPropagation()}>{copy.openPosting}</a>
       }</small>
@@ -161,7 +187,7 @@ function App(){
     </tr>)}</tbody>
    </table>}
   <footer>
-   {repo.reset?<><span>{copy.demo}</span><button onClick={()=>load(true)}>{copy.reset}</button></>:<span>{copy.database}</span>}
+   {repo.reset?<><span>{copy.demo}</span><button disabled={importing} onClick={()=>load(true)}>{copy.reset}</button></>:<span>{copy.database}</span>}
    {!import.meta.env.DEV&&<a href="./docs/">{copy.apiDocs}</a>}
   </footer>
   {edit!==undefined&&<Editor job={edit} day={day} copy={copy} close={()=>setEdit(undefined)} done={j=>{
